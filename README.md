@@ -1,0 +1,30 @@
+# Material Routing for Lyrion Music Server
+
+Material Skin opens Server settings and plugin settings pages in a dialog, and the address bar never changes. So a refresh takes you back to the home screen, and the browser's Back button closes the whole dialog instead of returning to the previous page.
+
+This plugin makes the address bar follow the settings dialog:
+
+- **The address shows the open page.** For example, `…/material/#settings=/material/plugins/Waveform/settings/basic.html`. You can bookmark it.
+- **Refresh** opens Server settings again on the same page.
+- **Back** (in the browser, or the arrow in the dialog) goes to the previous page in the dialog. Only when there is no previous page does it close the dialog, as before.
+
+Material Skin itself is not changed. The plugin adds a small marked block to `<prefs>/material-skin/custom.js` that loads `/plugins/MaterialRouting/material/routing.js`. Blocks added by other plugins are left untouched. The script relies on Material Skin internals (tested with 6.5.0). If a later Material version changes them, Material keeps working normally, just without this add-on.
+
+## Install
+
+In LMS, go to Settings > Plugins and add this repository URL at the bottom of the page:
+
+```
+https://nas963.github.io/lyrion-material-routing/repo.xml
+```
+
+Then enable **Material Routing**, restart LMS and reload Material in the browser.
+
+## Development
+
+- `tools/run-tests.sh` runs the tests (run it on the server).
+- `python tools/build-release.py X.Y.Z` builds `dist/MaterialRouting-X.Y.Z.zip` and rewrites `repo.xml`.
+
+## License
+
+GPL-2.0, see [LICENSE](LICENSE).

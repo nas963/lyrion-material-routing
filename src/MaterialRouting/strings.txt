@@ -1,0 +1,7 @@
+PLUGIN_MATERIALROUTING
+	EN	Material Routing
+	SR	Material adrese
+
+PLUGIN_MATERIALROUTING_DESC
+	EN	Material Skin: the address bar follows the open settings page (server settings, plugin pages), so refresh reopens the same page and Back goes to the previous page instead of closing the dialog.
+	SR	Material Skin: adresa u adres baru prati otvorenu stranicu podešavanja (server settings, stranice pluginova), pa refresh ponovo otvara istu stranicu, a Back vraća na prethodnu umesto da zatvori dijalog.
