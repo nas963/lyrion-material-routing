@@ -3,7 +3,7 @@ package Plugins::MaterialRouting::Plugin;
 # Material Skin: adresa u adres baru prati stranicu otvorenu u dijalogu podesavanja (Server settings,
 # stranice pluginova). Refresh ponovo otvara istu stranicu, a Back ide na prethodnu stranicu u dijalogu
 # umesto da zatvori ceo dijalog. Sav posao radi HTML/EN/plugins/MaterialRouting/material/routing.js;
-# plugin samo postavlja blok u <prefs>/material-skin/custom.js koji tu skriptu ucitava.
+# plugin samo prijavljuje tu skriptu Material-u (stariji Material: blok u <prefs>/material-skin/custom.js).
 
 use strict;
 use warnings;
@@ -23,12 +23,10 @@ my $log = Slim::Utils::Log->addLogCategory({
 	description  => 'PLUGIN_MATERIALROUTING',
 });
 
-sub initPlugin {
-	my $class = shift;
-	$class->SUPER::initPlugin(@_);
-
+sub postinitPlugin {
 	my $mdir = File::Spec->catdir(Slim::Utils::Prefs::dir(), 'material-skin');
-	eval { Plugins::MaterialRouting::MaterialBridge::install($mdir); 1 } or $log->error("Material Skin blok nije postavljen: $@");
+	eval { Plugins::MaterialRouting::MaterialBridge::load($mdir); 1 } or $log->error("Material Skin script not set up: $@");
+	return;
 }
 
 sub getDisplayName { 'PLUGIN_MATERIALROUTING' }

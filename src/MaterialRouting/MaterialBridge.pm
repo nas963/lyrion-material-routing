@@ -58,6 +58,21 @@ sub uninstall {
 	return _rewrite("$dir/custom.js", \&remove_custom_js, 0);
 }
 
+# load($dir) - has Material Skin load our script; for postinitPlugin, when Material is loaded too.
+# Material 6.5.1 and newer: registerPluginJS, and our block from an older version is removed from custom.js.
+# An older Material: the block in custom.js. No Material: nothing.
+# ?v= is the time of the script file: browsers keep the script for 7 days, so an update needs a new address.
+sub load {
+	my ($dir) = @_;
+
+	my $material = 'Plugins::MaterialSkin::Plugin';
+	return 0 unless $material->can('initPlugin');
+	my $register = $material->can('registerPluginJS') or return install($dir);
+	(my $file = __FILE__) =~ s{[^/\\]*\z}{HTML/EN/plugins/MaterialRouting/material/routing.js};
+	$register->('plugins/MaterialRouting/material/routing.js?v=' . ((stat $file)[9] // 0));
+	return uninstall($dir);
+}
+
 # Samo ENOENT znaci "nema fajla"; svaka druga greska citanja baca izuzetak (postojeci fajl se nikad
 # ne prepisuje ako nije procitan). Upis je atomski: privremeni fajl u istom folderu, pa rename;
 # pri gresci se privremeni fajl brise, original ostaje.

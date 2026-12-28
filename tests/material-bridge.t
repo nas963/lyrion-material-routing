@@ -150,4 +150,27 @@ like $src, qr{openServerSettings}, 'skripta vraca server settings posle refresh-
 like $src, qr{embeddedIframe}, 'skripta prati Material-ov iframe';
 unlike $src, qr{UnifiedMusic|unified|AudioCD|Waveform}i, 'skripta ne dira druge pluginove';
 
+
+# Material 6.5.1 and newer loads the script itself; an older one through custom.js
+{
+	no warnings 'once';
+	my $dir = tempdir(CLEANUP => 1);
+	my $read = sub { open my $in, '<:raw', "$dir/custom.js" or return undef; local $/; return scalar <$in> };
+	my $load = Plugins::MaterialRouting::MaterialBridge->can('load');
+	$load->($dir);
+	ok !-e "$dir/custom.js", 'no Material: nothing is written';
+	*Plugins::MaterialSkin::Plugin::initPlugin = sub {};
+	$load->($dir);
+	like $read->(), qr{MaterialRouting start.*routing\.js}s, 'an older Material: the block in custom.js';
+	my @got;
+	*Plugins::MaterialSkin::Plugin::registerPluginJS = sub { push @got, @_ };
+	open my $out, '>>:raw', "$dir/custom.js" or die $!;
+	print $out "// mine\n";
+	close $out;
+	$load->($dir);
+	is scalar @got, 1, 'a new Material: registered once';
+	like $got[0], qr{\Aplugins/MaterialRouting/material/routing\.js\?v=[1-9]\d+\z}, 'with the time of the file';
+	is $read->(), "// mine\n", 'the old block is gone, the rest stays';
+}
+
 done_testing;

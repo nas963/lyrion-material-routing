@@ -8,7 +8,7 @@ This plugin makes the address bar follow the settings dialog:
 - **Refresh** opens Server settings again on the same page.
 - **Back** (in the browser, or the arrow in the dialog) goes to the previous page in the dialog. Only when there is no previous page does it close the dialog, as before.
 
-Material Skin itself is not changed. The plugin adds a small marked block to `<prefs>/material-skin/custom.js` that loads `/plugins/MaterialRouting/material/routing.js`. Blocks added by other plugins are left untouched. The script relies on Material Skin internals (tested with 6.5.0). If a later Material version changes them, Material keeps working normally, just without this add-on.
+Material Skin itself is not changed. Material 6.5.1 and newer loads the script from the plugin. For an older version the plugin adds a small marked block to `<prefs>/material-skin/custom.js`; the rest of that file is left untouched. The script relies on Material Skin internals (tested with 6.5.0). If a later Material version changes them, Material keeps working normally, just without this add-on.
 
 ## Install
 
