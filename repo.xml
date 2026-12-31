@@ -4,7 +4,7 @@
     <title lang="EN">Material Routing</title>
   </details>
   <plugins>
-    <plugin name="MaterialRouting" version="0.1.2" minTarget="8.0" maxTarget="*">
+    <plugin name="MaterialRouting" version="0.1.3" minTarget="8.0" maxTarget="*">
       <title lang="EN">Material Routing</title>
       <title lang="SR">Material adrese</title>
       <desc lang="EN">Material Skin: the address bar follows the open settings page (server settings, plugin pages), so refresh reopens the same page and Back goes to the previous page instead of closing the dialog.</desc>
@@ -12,8 +12,8 @@
       <creator>nas963</creator>
       <category>tools</category>
       <link>https://github.com/nas963/lyrion-material-routing</link>
-      <url>https://github.com/nas963/lyrion-material-routing/releases/download/v0.1.2/MaterialRouting-0.1.2.zip</url>
-      <sha>edd274a72d98e738d68887c513c2f0ed043a223e</sha>
+      <url>https://github.com/nas963/lyrion-material-routing/releases/download/v0.1.3/MaterialRouting-0.1.3.zip</url>
+      <sha>49a3a4861a0912cd5269ef9294dabac1e0609a54</sha>
     </plugin>
   </plugins>
 </extensions>
