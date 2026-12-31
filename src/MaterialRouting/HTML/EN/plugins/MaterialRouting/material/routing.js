@@ -290,6 +290,17 @@
             setTimeout(init, 100);
             return;
         }
+        if (typeof openPageFromUrlHash == 'function') {
+            // Material does all of this itself, so only open addresses that were saved with this plugin.
+            var saved = parseHash();
+            if (saved && window.location.hash.indexOf('#page=') != 0) {
+                var base = saved.kind == 'server' ? undefined : saved.page.replace(/^\/material\/(?=plugins\/)/, '');
+                history.replaceState(history.state, '', window.location.pathname + window.location.search + '#page=' + enc(saved.page) +
+                    (base ? '&base=' + enc(base) + '&title=' + enc(saved.title || '') : ''));
+                openPageFromUrlHash();
+            }
+            return;
+        }
         bus.$on('iframe.open', function (page, dlgTitle) {
             var serverTitle = typeof TB_SERVER_SETTINGS != 'undefined' && TB_SERVER_SETTINGS.title ? TB_SERVER_SETTINGS.title : undefined;
             kind = (serverTitle && dlgTitle && 0 == dlgTitle.indexOf(serverTitle)) || String(page).indexOf('server/basic.html') >= 0 ? 'server' : 'other';
