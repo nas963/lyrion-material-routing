@@ -1,35 +1,42 @@
 /**
- * Material Routing: adresa u adres baru prati stranicu otvorenu u dijalogu podesavanja
- * (Server settings, stranice pluginova), pa refresh vraca istu stranicu, a back ide na
- * prethodnu stranicu u dijalogu umesto da zatvori ceo dijalog.
+ * Material Routing: the address bar follows the page that is open in Material's settings dialog
+ * (server settings, plugin pages, extra player settings, Extras), so a refresh opens it again, and
+ * 'back' goes to the previous page in the dialog instead of closing the whole dialog.
  *
- * Ucitava ga custom.js koji postavlja plugin MaterialRouting. Oslanja se na interne delove
- * Material Skin-a (bus, openServerSettings, #embeddedIframe); ako ih nema, ne radi nista.
+ * Loaded by the MaterialRouting plugin. Relies on Material Skin internals (bus, openServerSettings,
+ * #embeddedIframe); if they are missing it does nothing.
  */
 (function () {
     'use strict';
     if (window.mskRouting) {
         return;
     }
-    window.mskRouting = { version: 1, stack: function () { return stack.slice(); } }; // stack: za proveru u konzoli
+    window.mskRouting = { version: 2, stack: function () { return stack.map(function (i) { return i.url; }); } }; // for the console
 
     var SERVER_BASIC = '/material/settings/server/basic.html';
-    var stack = [];          // stranice (putanja+upit) posecene u otvorenom dijalogu
-    var kind = undefined;    // 'server' | 'other'
+    var stack = [];          // pages of the open dialog, {key, url}; the last one is shown
+    var kind = undefined;    // 'server' | 'other', undefined when the dialog is closed
     var title = undefined;
-    var pending = undefined; // stranica koju treba otvoriti posle prvog ucitavanja (refresh)
+    var pending = undefined; // page to open after the first load (refresh)
+    var session = 0;         // number of the opened dialog, part of the marks in the browser's history
+    var pos = -1;            // number of the iframe's history item that is shown
+    var replacing = false;   // the next load replaces the shown history item
     var hooked = typeof WeakSet == 'function' ? new WeakSet() : undefined;
 
     function relUrl(href) {
         try {
             var u = new URL(href, window.location.href);
-            if (u.origin !== window.location.origin || u.pathname == 'blank') {
+            if (u.origin !== window.location.origin || u.protocol == 'about:') {
                 return undefined;
             }
-            return u.pathname + u.search.replace(/[?&]+$/, ''); // bez '?'/'&' koje dodaje syncVm
+            return u.pathname + u.search.replace(/[?&]+$/, ''); // without the '?' or '&' added by syncVm
         } catch (e) {
             return undefined;
         }
+    }
+
+    function hasNativeRouting() {
+        return typeof iframeLocalUrl == 'function';
     }
 
     function parseHash() {
@@ -49,41 +56,54 @@
         if (res.settings && res.settings.charAt(0) == '/') {
             return { kind: 'server', page: res.settings };
         }
-        if (res.page && res.page.charAt(0) == '/') {
-            return { kind: 'other', page: res.page, title: res.title };
+        // up to 0.1.1 this was '#page=', which Material 6.5.1 and 6.5.2 use themselves
+        var other = res.dialog || (hasNativeRouting() ? undefined : res.page);
+        if (other && other.charAt(0) == '/') {
+            return { kind: 'other', page: other, title: res.title };
         }
         return undefined;
     }
 
-    // Citljiv zapis: '/', ':' i ',' ostaju kakvi jesu.
+    // Readable: '/', ':' and ',' stay as they are.
     function enc(text) {
         return encodeURIComponent(text).replace(/%2F/gi, '/').replace(/%3A/gi, ':').replace(/%2C/gi, ',');
     }
 
-    // Stranice server settings dobijaju ?player=...&playerid=... od Material-a; za adresu nisu potrebni.
-    function serverPage(page) {
-        var q = page.indexOf('?');
-        if (q < 0) {
-            return page;
-        }
-        var params = page.substring(q + 1).split('&').filter(function (kv) {
-            var k = kv.split('=')[0];
-            return kv.length > 0 && 'player' != k && 'playerid' != k;
+    // Splits off the player, which Material and the settings forms add as player= or playerid=.
+    function splitPlayer(url) {
+        var q = url.indexOf('?');
+        var player = undefined;
+        var params = q < 0 ? [] : url.substring(q + 1).split('&').filter(function (kv) {
+            var name = kv.split('=')[0];
+            if ('player' == name || 'playerid' == name) {
+                player = player || kv.substring(name.length + 1).replace(/%3A/gi, ':');
+                return false;
+            }
+            return kv.length > 0;
         });
-        return page.substring(0, q) + (params.length > 0 ? '?' + params.join('&') : '');
+        return { page: (q < 0 ? url : url.substring(0, q)) + (params.length > 0 ? '?' + params.join('&') : ''), player: player };
     }
 
-    function setHash(page) {
+    // Saving a form loads the same page with other player parameters, so pages are compared without them.
+    function pageKey(url) {
+        return splitPlayer(url).page;
+    }
+
+    function setHash(url) {
         var base = window.location.pathname + window.location.search;
-        var url = base;
-        if (undefined != page) {
-            url += 'server' == kind
-                ? '#settings=' + enc(serverPage(page))
-                : '#page=' + enc(page) + (title ? '&title=' + enc(title) : '');
+        var full = base;
+        if (undefined != url) {
+            var parts = splitPlayer(url);
+            if ('server' == kind) { // does not depend on the player
+                full += '#settings=' + enc(parts.page);
+            } else {
+                var page = parts.page + (parts.player ? (parts.page.indexOf('?') < 0 ? '?' : '&') + 'player=' + parts.player : '');
+                full += '#dialog=' + enc(page) + (title ? '&title=' + enc(title) : '');
+            }
         }
-        if (url != base + window.location.hash) {
+        if (full != base + window.location.hash) {
             try {
-                window.history.replaceState(window.history.state, '', url);
+                window.history.replaceState(window.history.state, '', full);
             } catch (e) { }
         }
     }
@@ -97,7 +117,7 @@
         try {
             return f && f.contentWindow ? relUrl(f.contentWindow.location.href) : undefined;
         } catch (e) {
-            return undefined; // druga adresa (cross-origin)
+            return undefined; // page from another server
         }
     }
 
@@ -116,49 +136,96 @@
         return undefined;
     }
 
-    function dialogOpen() {
-        var st = window.bus && bus.$store ? bus.$store.state : undefined;
-        return undefined != st && 'iframe' == st.activeDialog && (!st.visibleMenus || 0 == st.visibleMenus.size);
+    function top() {
+        return stack[stack.length - 1];
+    }
+
+    // Marks the iframe's history item, to recognise it when the browser returns to it. This also makes
+    // the browser forget that the page came from a form, so going back does not send the form again.
+    function mark(number) {
+        pos = number;
+        try {
+            frame().contentWindow.history.replaceState({ mskRouting: session + ':' + number }, '');
+        } catch (e) { }
+    }
+
+    // Number of the shown history item, -1 if it is from an earlier dialog, undefined if it is new.
+    function marked() {
+        try {
+            var state = frame().contentWindow.history.state;
+            var parts = state && state.mskRouting ? state.mskRouting.split(':') : undefined;
+            return parts ? (parts[0] == session ? parseInt(parts[1]) : -1) : undefined;
+        } catch (e) {
+            return undefined;
+        }
+    }
+
+    function replacePage(url) {
+        replacing = true;
+        frame().contentWindow.location.replace(url);
     }
 
     function onLoad() {
-        var page = framePage();
-        if (undefined == page) {
+        if (undefined == kind) {
             return;
         }
+        var url = framePage();
+        if (undefined == url) {
+            return;
+        }
+        var key = pageKey(url);
+        var number = marked();
+        var wasReplaced = replacing;
+        replacing = false;
+
+        if (undefined != number && number < pos) {
+            // The browser's back button. Several items can hold the same page (one for each save),
+            // so what counts is the previous page in the dialog, not the page the browser returned to.
+            pos = number;
+            if (!goPrev()) {
+                var vm = dialogVm();
+                if (vm) {
+                    vm.close();
+                }
+            }
+            return;
+        }
+        if (undefined == number) {
+            mark(wasReplaced ? Math.max(pos, 0) : pos + 1);
+        } else {
+            pos = number;
+        }
+
         if (undefined != pending) {
             var target = pending;
             pending = undefined;
-            if (target != page) {
-                stack.push(page);
-                frame().contentWindow.location.replace(target);
+            if (pageKey(target) != key) {
+                stack.push({ key: key, url: url });
+                replacePage(target);
                 return;
             }
         }
-        if (stack.length > 1 && stack[stack.length - 2] == page) {
-            stack.pop(); // browser je sam vratio iframe (back)
-        } else if (stack[stack.length - 1] != page) {
-            stack.push(page);
+        if (stack.length > 1 && stack[stack.length - 2].key == key) {
+            stack.pop(); // the arrow in the dialog's toolbar
+        } else if (stack.length < 1 || top().key != key) {
+            stack.push({ key: key, url: url });
         }
-        setHash(page);
+        setHash(top().url);
         syncVm();
     }
 
-    // Prethodna stranica u dijalogu; false ako je nema (tada radi Material-ovo ponasanje).
+    // Goes to the previous page in the dialog. Returns false if there is none.
     function goPrev() {
         if (stack.length < 2) {
             return false;
         }
         stack.pop();
-        var target = stack[stack.length - 1];
-        setHash(target);
-        // browser je mozda vec vratio iframe (njegov unos u istoriji), pa se proverava posle trenutka
-        setTimeout(function () {
-            var f = frame();
-            if (f && f.contentWindow && framePage() != target) {
-                f.contentWindow.location.replace(target);
-            }
-        }, 50);
+        setHash(top().url);
+        syncVm();
+        var shown = framePage();
+        if (undefined == shown || pageKey(shown) != top().key) {
+            replacePage(top().url);
+        }
         return true;
     }
 
@@ -176,23 +243,32 @@
         }
     }
 
-    // Strelica nazad u traci dijaloga koristi Material-ovu listu 'history' (prazna = zatvori dijalog),
-    // a stranice koje iframe otvori sam (npr. izbor iz padajuce liste) u nju ne ulaze. Zato se lista
-    // puni nasim stekom. Stavka jednaka trenutnom 'src' ne bi promenila iframe, pa dobija '?'/'&' na kraj.
+    // The arrow in the dialog's toolbar uses the dialog's 'history' list (empty = close the dialog), which
+    // does not get the pages opened from within the iframe (e.g. with the drop-down). So it is filled
+    // from our list. An item equal to the current 'src' would not change the iframe, so it gets '?' or '&'.
     function syncVm() {
         var vm = dialogVm();
-        if (!vm || !Array.isArray(vm.history)) {
+        if (!vm) {
             return;
         }
         var src = vm.src;
-        vm.history = stack.slice(0, -1).map(function (p) {
-            return p == src ? p + (p.indexOf('?') < 0 ? '?' : '&') : p;
+        vm.history = stack.slice(0, -1).map(function (item) {
+            return item.url == src ? item.url + (item.url.indexOf('?') < 0 ? '?' : '&') : item.url;
         });
+        if (undefined != vm.browserEntries) {
+            vm.browserEntries = 0; // Material 6.5.1 and 6.5.2: use the list, not its own count of history items
+        }
     }
 
-    function restore(saved) {
+    function restore(saved, tries) {
         if ('server' == saved.kind) {
-            if (typeof openServerSettings != 'function' || !bus.$store.state.unlockAll) {
+            if (typeof openServerSettings != 'function') {
+                return;
+            }
+            if (!bus.$store.state.unlockAll) { // set when the server has answered, stays false if settings are locked
+                if (tries < 50) {
+                    setTimeout(function () { restore(saved, tries + 1); }, 100);
+                }
                 return;
             }
             lmsCommand('', ['material-skin', 'server']).then(function (resp) {
@@ -203,7 +279,9 @@
                 openServerSettings(name, 0);
             }).catch(function () { });
         } else {
-            bus.$emit('dlg.open', 'iframe', saved.page, saved.title || '');
+            // Material recognises Extras by a path relative to its own
+            var page = saved.page.replace(/^\/material\/(plugins\/.*[?&]player=)/, '$1');
+            bus.$emit('dlg.open', 'iframe', page, saved.title || '');
         }
     }
 
@@ -217,23 +295,35 @@
             kind = (serverTitle && dlgTitle && 0 == dlgTitle.indexOf(serverTitle)) || String(page).indexOf('server/basic.html') >= 0 ? 'server' : 'other';
             title = dlgTitle;
             stack = [];
+            session++;
+            pos = -1;
+            replacing = false;
             bus.$nextTick(hookDialog);
         });
         bus.$on('iframeClosed', function () {
             stack = [];
+            kind = undefined;
             pending = undefined;
             setHash(undefined);
         });
-        // browser back: unutar dijaloga ide na prethodnu stranicu; capture na window-u stize pre Material-a
-        window.addEventListener('popstate', function (ev) {
-            if (dialogOpen() && goPrev()) {
-                ev.stopImmediatePropagation();
+        // When the browser's back button reaches the item Material added on opening the dialog, Material asks
+        // the dialog to close. A popstate listener here would run after Material's, so the request is caught
+        // instead. The 'esc' key sends the same request, and still closes the dialog.
+        var emit = bus.$emit;
+        bus.$emit = function (name, dlg) {
+            if ('closeDialog' == name && 'iframe' == dlg && window.event && 'popstate' == window.event.type && goPrev()) {
+                if (typeof addBrowserHistoryItem == 'function') {
+                    addBrowserHistoryItem(); // the dialog stays open, so it needs a new item
+                }
+                setHash(top().url);
+                return bus;
             }
-        }, true);
+            return emit.apply(bus, arguments);
+        };
 
         var saved = parseHash();
         if (saved) {
-            setTimeout(function () { restore(saved); }, 300);
+            setTimeout(function () { restore(saved, 0); }, 300);
         }
     }
 
